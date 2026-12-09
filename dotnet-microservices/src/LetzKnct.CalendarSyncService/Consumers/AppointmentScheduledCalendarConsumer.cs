@@ -11,7 +11,7 @@ public sealed class AppointmentScheduledCalendarConsumer : IConsumer<Appointment
     {
         _logger = logger;
     }
-
+    // To handle event appoints
     public async Task Consume(ConsumeContext<AppointmentScheduledEvent> context)
     {
         var evt = context.Message;
