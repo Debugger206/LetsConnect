@@ -25,21 +25,15 @@ import {
   buildOutlookCalendarUrl,
   buildShareableBookingLink,
   detectBrowserTimezone,
-  downloadCalendarFeedIcs,
-  downloadSingleAppointmentIcs,
   formatFriendlyDate,
   formatFriendlyTime,
   getTimezoneOffsetLabel,
   INTERNATIONAL_TIMEZONES,
 } from '../utils/calendarLinks';
-import { computeSlotsFromState, type BusyWindow } from '../utils/slotEngine';
-import { bookAppointmentInFirestore } from '../services/firestoreWorkspace';
 
 interface BookingViewProps {
   workspace: WorkspaceState;
   initialTemplateSlug?: string | null;
-  firestoreHostId: string | null;
-  busyWindows: BusyWindow[];
   onAppointmentCreated: () => Promise<void>;
 }
 
@@ -56,8 +50,6 @@ function toIsoDate(year: number, monthZeroBased: number, day: number): string {
 export const BookingView: React.FC<BookingViewProps> = ({
   workspace,
   initialTemplateSlug,
-  firestoreHostId,
-  busyWindows,
   onAppointmentCreated,
 }) => {
   const activeTemplates = useMemo(
@@ -151,22 +143,6 @@ export const BookingView: React.FC<BookingViewProps> = ({
   useEffect(() => {
     if (!selectedTemplate || !selectedDateStr) return;
 
-    if (firestoreHostId) {
-      setLoadingSlots(true);
-      setSelectedSlot(null);
-      const computed = computeSlotsFromState(
-        workspace.host,
-        workspace.availability,
-        busyWindows,
-        selectedDateStr,
-        selectedTemplate,
-        visitorTimezone
-      );
-      setSlots(computed);
-      setLoadingSlots(false);
-      return;
-    }
-
     let cancelled = false;
     setLoadingSlots(true);
     setSelectedSlot(null);
@@ -198,8 +174,6 @@ export const BookingView: React.FC<BookingViewProps> = ({
     selectedDateStr,
     selectedTemplate?.id,
     visitorTimezone,
-    firestoreHostId,
-    busyWindows,
     workspace.appointments.length,
     workspace.availability,
   ]);
@@ -241,8 +215,8 @@ export const BookingView: React.FC<BookingViewProps> = ({
   );
 
   const shareUrl = selectedTemplate
-    ? buildShareableBookingLink(selectedTemplate.slug, firestoreHostId)
-    : buildShareableBookingLink(workspace.host.handle, firestoreHostId);
+    ? buildShareableBookingLink(selectedTemplate.slug)
+    : buildShareableBookingLink(workspace.host.handle);
 
   const handleCopyShareLink = async () => {
     try {
@@ -299,35 +273,6 @@ export const BookingView: React.FC<BookingViewProps> = ({
 
     setSubmitting(true);
     try {
-      if (firestoreHostId) {
-        const created = await bookAppointmentInFirestore(
-          firestoreHostId,
-          workspace.host,
-          selectedTemplate,
-          workspace.availability,
-          workspace.reminderSettings,
-          {
-            startUtc: selectedSlot.startUtc,
-            endUtc: selectedSlot.endUtc,
-            attendeeName: attendeeName.trim(),
-            attendeeEmail: attendeeEmail.trim(),
-            attendeePhone: attendeePhone.trim(),
-            purpose: purpose.trim(),
-            notes: notes.trim(),
-            attendeeTimezone: visitorTimezone,
-            modeOverride,
-            customLocationAddress: customAddress.trim(),
-          }
-        );
-        setConfirmedAppointment(created);
-        setAttendeeName('');
-        setAttendeeEmail('');
-        setAttendeePhone('');
-        setNotes('');
-        await onAppointmentCreated();
-        return;
-      }
-
       const res = await fetch('/api/appointments', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -384,30 +329,13 @@ export const BookingView: React.FC<BookingViewProps> = ({
             {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
             <span>{copiedLink ? 'Link Copied' : 'Copy Link'}</span>
           </button>
-          {firestoreHostId ? (
-            <button
-              type="button"
-              onClick={() =>
-                downloadCalendarFeedIcs(
-                  workspace.appointments,
-                  workspace.host.name,
-                  workspace.host.email
-                )
-              }
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Calendar className="w-3.5 h-3.5" />
-              <span>Export ICS Feed</span>
-            </button>
-          ) : (
-            <a
-              href="/api/calendar/feed.ics"
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
-            >
-              <Calendar className="w-3.5 h-3.5" />
-              <span>Subscribe ICS Feed</span>
-            </a>
-          )}
+          <a
+            href="/api/calendar/feed.ics"
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+          >
+            <Calendar className="w-3.5 h-3.5" />
+            <span>Subscribe ICS Feed</span>
+          </a>
         </div>
       </div>
 
@@ -768,16 +696,13 @@ export const BookingView: React.FC<BookingViewProps> = ({
                     <ExternalLink className="w-4 h-4" />
                     <span>Add to Microsoft Outlook</span>
                   </a>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      downloadSingleAppointmentIcs(confirmedAppointment, workspace.host.email)
-                    }
-                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer"
+                  <a
+                    href={`/api/appointments/${confirmedAppointment.id}/ics`}
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors"
                   >
                     <Calendar className="w-4 h-4" />
                     <span>Download .ics Calendar File</span>
-                  </button>
+                  </a>
                 </div>
               </div>
 
