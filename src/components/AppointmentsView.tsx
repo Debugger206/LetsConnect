@@ -4,16 +4,26 @@ import type { Appointment, CalendarProvider, WorkspaceState } from '../types';
 import {
   buildGoogleCalendarUrl,
   buildOutlookCalendarUrl,
+  downloadSingleAppointmentIcs,
   formatFriendlyDate,
   formatFriendlyTime,
 } from '../utils/calendarLinks';
+import {
+  cancelAppointmentInFirestore,
+  recordAppointmentSyncInFirestore,
+} from '../services/firestoreWorkspace';
 
 interface AppointmentsViewProps {
   workspace: WorkspaceState;
+  firestoreHostId: string | null;
   onRefresh: () => Promise<void>;
 }
 
-export const AppointmentsView: React.FC<AppointmentsViewProps> = ({ workspace, onRefresh }) => {
+export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
+  workspace,
+  firestoreHostId,
+  onRefresh,
+}) => {
   const [statusFilter, setStatusFilter] = useState<'upcoming' | 'all' | 'cancelled'>('upcoming');
   const [query, setQuery] = useState<string>('');
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -47,11 +57,15 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({ workspace, o
   const handleCancel = async (appt: Appointment) => {
     setBusyId(appt.id);
     try {
-      await fetch(`/api/appointments/${appt.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: 'cancelled' }),
-      });
+      if (firestoreHostId) {
+        await cancelAppointmentInFirestore(firestoreHostId, appt.id);
+      } else {
+        await fetch(`/api/appointments/${appt.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: 'cancelled' }),
+        });
+      }
       await onRefresh();
     } finally {
       setBusyId(null);
@@ -59,11 +73,15 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({ workspace, o
   };
 
   const handleRecordSync = async (appt: Appointment, provider: CalendarProvider) => {
-    await fetch(`/api/appointments/${appt.id}/sync`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ provider }),
-    });
+    if (firestoreHostId) {
+      await recordAppointmentSyncInFirestore(firestoreHostId, appt, provider);
+    } else {
+      await fetch(`/api/appointments/${appt.id}/sync`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider }),
+      });
+    }
     await onRefresh();
   };
 
@@ -197,13 +215,14 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({ workspace, o
                     <ExternalLink className="w-3.5 h-3.5" />
                     <span>Outlook</span>
                   </a>
-                  <a
-                    href={`/api/appointments/${appt.id}/ics`}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
+                  <button
+                    type="button"
+                    onClick={() => downloadSingleAppointmentIcs(appt, workspace.host.email)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                   >
                     <Calendar className="w-3.5 h-3.5" />
                     <span>.ics</span>
-                  </a>
+                  </button>
                   {appt.status !== 'cancelled' && (
                     <button
                       type="button"

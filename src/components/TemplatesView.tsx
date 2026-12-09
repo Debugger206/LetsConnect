@@ -2,15 +2,22 @@ import React, { useState } from 'react';
 import { Check, Copy, Plus, Trash2 } from 'lucide-react';
 import type { MeetingMode, MeetingTemplate, VideoProvider, WorkspaceState } from '../types';
 import { buildShareableBookingLink } from '../utils/calendarLinks';
+import {
+  createTemplateInFirestore,
+  deleteTemplateInFirestore,
+  updateTemplateInFirestore,
+} from '../services/firestoreWorkspace';
 
 interface TemplatesViewProps {
   workspace: WorkspaceState;
+  firestoreHostId: string | null;
   onRefresh: () => Promise<void>;
   onOpenBookingTemplate: (slug: string) => void;
 }
 
 export const TemplatesView: React.FC<TemplatesViewProps> = ({
   workspace,
+  firestoreHostId,
   onRefresh,
   onOpenBookingTemplate,
 }) => {
@@ -38,10 +45,17 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
     }
     setCreating(true);
     try {
-      const res = await fetch('/api/templates', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      if (firestoreHostId) {
+        const rawSlug = title
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '');
+        const uniqueSlug = workspace.templates.some((t) => t.slug === rawSlug)
+          ? `${rawSlug}-${Date.now().toString().slice(-4)}`
+          : rawSlug || `meeting-${Date.now().toString().slice(-4)}`;
+
+        await createTemplateInFirestore(firestoreHostId, {
+          slug: uniqueSlug,
           title: title.trim(),
           description: description.trim(),
           durationMinutes,
@@ -52,13 +66,32 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
           bufferBeforeMinutes: bufferBefore === '' ? null : Number(bufferBefore),
           bufferAfterMinutes: bufferAfter === '' ? null : Number(bufferAfter),
           isActive: true,
-        }),
-      });
-      if (!res.ok) {
-        const data = await res.json();
-        setErrorMsg(data.error || 'Could not create template.');
-        return;
+          colorHex: '#2563EB',
+        });
+      } else {
+        const res = await fetch('/api/templates', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: title.trim(),
+            description: description.trim(),
+            durationMinutes,
+            mode,
+            videoProvider,
+            locationAddress: mode === 'in_person' ? locationAddress.trim() : '',
+            defaultPurpose: defaultPurpose.trim() || title.trim(),
+            bufferBeforeMinutes: bufferBefore === '' ? null : Number(bufferBefore),
+            bufferAfterMinutes: bufferAfter === '' ? null : Number(bufferAfter),
+            isActive: true,
+          }),
+        });
+        if (!res.ok) {
+          const data = await res.json();
+          setErrorMsg(data.error || 'Could not create template.');
+          return;
+        }
       }
+
       setTitle('');
       setDescription('');
       setDefaultPurpose('');
@@ -71,27 +104,42 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
   };
 
   const handleToggleActive = async (tpl: MeetingTemplate) => {
-    await fetch(`/api/templates/${tpl.id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ isActive: !tpl.isActive }),
-    });
+    if (firestoreHostId) {
+      await updateTemplateInFirestore(firestoreHostId, {
+        ...tpl,
+        isActive: !tpl.isActive,
+      });
+    } else {
+      await fetch(`/api/templates/${tpl.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isActive: !tpl.isActive }),
+      });
+    }
     await onRefresh();
   };
 
   const handleDelete = async (id: string) => {
-    const res = await fetch(`/api/templates/${id}`, { method: 'DELETE' });
-    if (!res.ok) {
-      const data = await res.json();
-      setErrorMsg(data.error || 'Cannot delete template.');
+    if (workspace.templates.length <= 1) {
+      setErrorMsg('At least one meeting template must remain active.');
       return;
+    }
+    if (firestoreHostId) {
+      await deleteTemplateInFirestore(firestoreHostId, id);
+    } else {
+      const res = await fetch(`/api/templates/${id}`, { method: 'DELETE' });
+      if (!res.ok) {
+        const data = await res.json();
+        setErrorMsg(data.error || 'Cannot delete template.');
+        return;
+      }
     }
     await onRefresh();
   };
 
   const handleCopyLink = async (tpl: MeetingTemplate) => {
     try {
-      await navigator.clipboard.writeText(buildShareableBookingLink(tpl.slug));
+      await navigator.clipboard.writeText(buildShareableBookingLink(tpl.slug, firestoreHostId));
       setCopiedId(tpl.id);
       setTimeout(() => setCopiedId(null), 1800);
     } catch {
@@ -112,7 +160,7 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
 
         <div className="divide-y divide-slate-200 border-t border-slate-200">
           {workspace.templates.map((tpl) => {
-            const url = buildShareableBookingLink(tpl.slug);
+            const url = buildShareableBookingLink(tpl.slug, firestoreHostId);
             return (
               <div key={tpl.id} className="py-5 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

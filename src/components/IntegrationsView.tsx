@@ -1,10 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Copy, Send } from 'lucide-react';
 import type { CalendarSyncSettings, ReminderSettings, WorkspaceState } from '../types';
-import { formatFriendlyDate, formatFriendlyTime } from '../utils/calendarLinks';
+import {
+  downloadCalendarFeedIcs,
+  formatFriendlyDate,
+  formatFriendlyTime,
+} from '../utils/calendarLinks';
+import {
+  dispatchReminderInFirestore,
+  savePrivateSettingsInFirestore,
+} from '../services/firestoreWorkspace';
 
 interface IntegrationsViewProps {
   workspace: WorkspaceState;
+  firestoreHostId: string | null;
   onRefresh: () => Promise<void>;
 }
 
@@ -21,7 +30,11 @@ const OFFSET_OPTIONS = [
   { minutes: 15, label: '15 minutes before' },
 ];
 
-export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ workspace, onRefresh }) => {
+export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
+  workspace,
+  firestoreHostId,
+  onRefresh,
+}) => {
   const [subTab, setSubTab] = useState<'sync' | 'reminders' | 'dotnet'>('sync');
   const [syncSettings, setSyncSettings] = useState<CalendarSyncSettings>(workspace.calendarSync);
   const [reminderSettings, setReminderSettings] = useState<ReminderSettings>(
@@ -34,6 +47,11 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ workspace, o
 
   const [archFiles, setArchFiles] = useState<ArchFile[]>([]);
   const [selectedArchPath, setSelectedArchPath] = useState<string>('');
+
+  useEffect(() => {
+    setSyncSettings(workspace.calendarSync);
+    setReminderSettings(workspace.reminderSettings);
+  }, [workspace.calendarSync, workspace.reminderSettings]);
 
   const feedUrl =
     typeof window !== 'undefined'
@@ -59,11 +77,20 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ workspace, o
     e.preventDefault();
     setSavingSync(true);
     try {
-      await fetch('/api/calendar-sync', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(syncSettings),
-      });
+      if (firestoreHostId) {
+        await savePrivateSettingsInFirestore(
+          firestoreHostId,
+          workspace.host,
+          syncSettings,
+          reminderSettings
+        );
+      } else {
+        await fetch('/api/calendar-sync', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(syncSettings),
+        });
+      }
       await onRefresh();
     } finally {
       setSavingSync(false);
@@ -74,11 +101,20 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ workspace, o
     e.preventDefault();
     setSavingReminders(true);
     try {
-      await fetch('/api/reminders/settings', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(reminderSettings),
-      });
+      if (firestoreHostId) {
+        await savePrivateSettingsInFirestore(
+          firestoreHostId,
+          workspace.host,
+          syncSettings,
+          reminderSettings
+        );
+      } else {
+        await fetch('/api/reminders/settings', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(reminderSettings),
+        });
+      }
       await onRefresh();
     } finally {
       setSavingReminders(false);
@@ -98,7 +134,11 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ workspace, o
   const handleDispatchNow = async (reminderId: string) => {
     setDispatchingId(reminderId);
     try {
-      await fetch(`/api/reminders/${reminderId}/dispatch`, { method: 'POST' });
+      if (firestoreHostId) {
+        await dispatchReminderInFirestore(firestoreHostId, reminderId);
+      } else {
+        await fetch(`/api/reminders/${reminderId}/dispatch`, { method: 'POST' });
+      }
       await onRefresh();
     } finally {
       setDispatchingId(null);
@@ -307,15 +347,28 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ workspace, o
               </div>
             </div>
 
-            {/* Live ICS Subscription Feed */}
+            {/* Live ICS Subscription Feed / Export */}
             <div className="border border-slate-200 rounded-xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 bg-slate-50">
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-slate-800">
-                  Live iCalendar Subscription URL (Google Calendar &amp; Outlook Web)
+                  iCalendar (.ics) Export &amp; Subscription (Google Calendar &amp; Outlook)
                 </p>
                 <p className="text-xs font-mono text-slate-600 truncate mt-1">{feedUrl}</p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadCalendarFeedIcs(
+                      workspace.appointments,
+                      workspace.host.name,
+                      workspace.host.email
+                    )
+                  }
+                  className="px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-lg cursor-pointer"
+                >
+                  Download .ics
+                </button>
                 <button
                   type="button"
                   onClick={handleCopyFeed}

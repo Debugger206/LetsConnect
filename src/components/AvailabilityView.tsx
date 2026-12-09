@@ -1,22 +1,33 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Check, Plus, X } from 'lucide-react';
 import type { AvailabilitySettings, HostProfile, WorkspaceState } from '../types';
 import { getTimezoneOffsetLabel, INTERNATIONAL_TIMEZONES } from '../utils/calendarLinks';
+import { saveAvailabilityInFirestore } from '../services/firestoreWorkspace';
 
 interface AvailabilityViewProps {
   workspace: WorkspaceState;
+  firestoreHostId: string | null;
   onRefresh: () => Promise<void>;
 }
 
 const BUFFER_OPTIONS = [0, 5, 10, 15, 20, 30];
 const INCREMENT_OPTIONS = [15, 30, 45, 60];
 
-export const AvailabilityView: React.FC<AvailabilityViewProps> = ({ workspace, onRefresh }) => {
+export const AvailabilityView: React.FC<AvailabilityViewProps> = ({
+  workspace,
+  firestoreHostId,
+  onRefresh,
+}) => {
   const [availability, setAvailability] = useState<AvailabilitySettings>(workspace.availability);
   const [host, setHost] = useState<HostProfile>(workspace.host);
   const [blockedDateInput, setBlockedDateInput] = useState<string>('');
   const [saving, setSaving] = useState<boolean>(false);
   const [savedNotice, setSavedNotice] = useState<boolean>(false);
+
+  useEffect(() => {
+    setAvailability(workspace.availability);
+    setHost(workspace.host);
+  }, [workspace.availability, workspace.host]);
 
   const handleToggleDay = (dayOfWeek: number) => {
     setAvailability((prev) => ({
@@ -62,22 +73,35 @@ export const AvailabilityView: React.FC<AvailabilityViewProps> = ({ workspace, o
     e.preventDefault();
     setSaving(true);
     try {
-      await Promise.all([
-        fetch('/api/availability', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(availability),
-        }),
-        fetch('/api/host', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            hostTimezone: host.hostTimezone,
-            autoDetectTimezone: host.autoDetectTimezone,
-            defaultLocationAddress: host.defaultLocationAddress,
+      if (firestoreHostId) {
+        await saveAvailabilityInFirestore(firestoreHostId, availability, {
+          name: host.name,
+          handle: host.handle,
+          role: host.role,
+          avatarUrl: host.avatarUrl,
+          officePhotoUrl: host.officePhotoUrl,
+          hostTimezone: host.hostTimezone,
+          autoDetectTimezone: host.autoDetectTimezone,
+          defaultLocationAddress: host.defaultLocationAddress,
+        });
+      } else {
+        await Promise.all([
+          fetch('/api/availability', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(availability),
           }),
-        }),
-      ]);
+          fetch('/api/host', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              hostTimezone: host.hostTimezone,
+              autoDetectTimezone: host.autoDetectTimezone,
+              defaultLocationAddress: host.defaultLocationAddress,
+            }),
+          }),
+        ]);
+      }
       await onRefresh();
       setSavedNotice(true);
       setTimeout(() => setSavedNotice(false), 2500);
