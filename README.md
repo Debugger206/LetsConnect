@@ -1,0 +1,3 @@
+I have built LetzKnct, an interactive calendar scheduling web application with shareable booking links, email or phone booking, online video or custom in-person street addresses, purpose and notes fields, custom weekly availability with buffer times, automatic international timezone detection, reusable meeting templates, Google Calendar and Outlook sync (including downloadable .ics invites and a live subscription feed), and automated email and SMS reminder queues. 
+
+Alongside the live web application, I have included the complete GitHub-ready .NET 8 microservice C# architecture using gRPC, Entity Framework Core (configured for SQL Server and Oracle), and MassTransit over RabbitMQ, which you can also browse directly under Integrations.
