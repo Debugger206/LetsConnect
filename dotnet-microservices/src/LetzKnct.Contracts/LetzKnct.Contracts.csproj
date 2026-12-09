@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Google.Protobuf" Version="3.27.2" />
+    <PackageReference Include="Grpc.Tools" Version="2.64.0" PrivateAssets="All" />
+    <PackageReference Include="Grpc.Net.Client" Version="2.64.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Protobuf Include="Protos\scheduling.proto" GrpcServices="Both" />
+    <Protobuf Include="Protos\availability.proto" GrpcServices="Both" />
+    <Protobuf Include="Protos\calendar_sync.proto" GrpcServices="Both" />
+  </ItemGroup>
+</Project>

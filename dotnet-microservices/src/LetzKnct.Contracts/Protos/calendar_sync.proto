@@ -1,0 +1,36 @@
+syntax = "proto3";
+
+option csharp_namespace = "LetzKnct.Contracts.Grpc";
+
+package letzknct.calendarsync;
+
+service CalendarSyncGrpc {
+  rpc SyncAppointment (SyncAppointmentRequest) returns (SyncAppointmentResponse);
+  rpc GenerateIcs (GenerateIcsRequest) returns (GenerateIcsResponse);
+}
+
+message SyncAppointmentRequest {
+  string appointment_id = 1;
+  string host_id = 2;
+  string provider = 3; // google | outlook
+  string summary = 4;
+  string description = 5;
+  string location = 6;
+  string start_utc = 7;
+  string end_utc = 8;
+  string attendee_email = 9;
+}
+
+message SyncAppointmentResponse {
+  bool success = 1;
+  string external_event_id = 2;
+  string conference_link = 3;
+}
+
+message GenerateIcsRequest {
+  string appointment_id = 1;
+}
+
+message GenerateIcsResponse {
+  string ics_payload = 1;
+}

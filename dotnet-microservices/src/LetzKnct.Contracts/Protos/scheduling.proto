@@ -1,0 +1,65 @@
+syntax = "proto3";
+
+option csharp_namespace = "LetzKnct.Contracts.Grpc";
+
+package letzknct.scheduling;
+
+service SchedulingGrpc {
+  rpc ScheduleAppointment (ScheduleAppointmentRequest) returns (AppointmentResponse);
+  rpc CancelAppointment (CancelAppointmentRequest) returns (AppointmentResponse);
+  rpc GetAppointment (GetAppointmentRequest) returns (AppointmentResponse);
+  rpc ListAppointments (ListAppointmentsRequest) returns (ListAppointmentsResponse);
+}
+
+message ScheduleAppointmentRequest {
+  string host_id = 1;
+  string template_id = 2;
+  string attendee_name = 3;
+  string attendee_email = 4;
+  string attendee_phone = 5;
+  string purpose = 6;
+  string notes = 7;
+  string mode = 8; // online | in_person | phone
+  string location_address = 9;
+  string start_utc = 10;
+  string attendee_timezone = 11;
+}
+
+message CancelAppointmentRequest {
+  string appointment_id = 1;
+  string reason = 2;
+}
+
+message GetAppointmentRequest {
+  string appointment_id = 1;
+}
+
+message ListAppointmentsRequest {
+  string host_id = 1;
+  string status_filter = 2;
+}
+
+message AppointmentResponse {
+  string id = 1;
+  string host_id = 2;
+  string template_id = 3;
+  string template_title = 4;
+  string attendee_name = 5;
+  string attendee_email = 6;
+  string attendee_phone = 7;
+  string purpose = 8;
+  string notes = 9;
+  string mode = 10;
+  string location_or_link = 11;
+  string start_utc = 12;
+  string end_utc = 13;
+  string attendee_timezone = 14;
+  string host_timezone = 15;
+  int32 buffer_before_minutes = 16;
+  int32 buffer_after_minutes = 17;
+  string status = 18;
+}
+
+message ListAppointmentsResponse {
+  repeated AppointmentResponse items = 1;
+}

@@ -1,0 +1,86 @@
+services:
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "LetzKnct_Strong_Password123!"
+    ports:
+      - "1433:1433"
+
+  oracle-db:
+    image: gvenzl/oracle-xe:21-slim
+    profiles: ["oracle"]
+    environment:
+      ORACLE_PASSWORD: "LetzKnct_Oracle_Password123!"
+      APP_USER: letzknct
+      APP_USER_PASSWORD: "LetzKnct_Oracle_Password123!"
+    ports:
+      - "1521:1521"
+
+  scheduling-service:
+    build:
+      context: .
+      dockerfile: src/LetzKnct.SchedulingService/Dockerfile
+    environment:
+      DatabaseProvider: "SqlServer"
+      ConnectionStrings__SqlServer: "Server=sqlserver,1433;Database=LetzKnctScheduling;User Id=sa;Password=LetzKnct_Strong_Password123!;TrustServerCertificate=True;"
+      RabbitMq__Host: "rabbitmq"
+      Services__AvailabilityGrpcUrl: "http://availability-service:5002"
+    depends_on:
+      - rabbitmq
+      - sqlserver
+
+  availability-service:
+    build:
+      context: .
+      dockerfile: src/LetzKnct.AvailabilityService/Dockerfile
+    environment:
+      DatabaseProvider: "SqlServer"
+      ConnectionStrings__SqlServer: "Server=sqlserver,1433;Database=LetzKnctAvailability;User Id=sa;Password=LetzKnct_Strong_Password123!;TrustServerCertificate=True;"
+    depends_on:
+      - sqlserver
+
+  calendarsync-service:
+    build:
+      context: .
+      dockerfile: src/LetzKnct.CalendarSyncService/Dockerfile
+    environment:
+      RabbitMq__Host: "rabbitmq"
+    depends_on:
+      - rabbitmq
+
+  notification-service:
+    build:
+      context: .
+      dockerfile: src/LetzKnct.NotificationService/Dockerfile
+    environment:
+      DatabaseProvider: "SqlServer"
+      ConnectionStrings__SqlServer: "Server=sqlserver,1433;Database=LetzKnctNotifications;User Id=sa;Password=LetzKnct_Strong_Password123!;TrustServerCertificate=True;"
+      RabbitMq__Host: "rabbitmq"
+    depends_on:
+      - rabbitmq
+      - sqlserver
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: src/LetzKnct.ApiGateway/Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      Services__SchedulingGrpcUrl: "http://scheduling-service:5001"
+      Services__AvailabilityGrpcUrl: "http://availability-service:5002"
+      Services__CalendarSyncGrpcUrl: "http://calendarsync-service:5003"
+    depends_on:
+      - scheduling-service
+      - availability-service
+      - calendarsync-service

@@ -1,0 +1,6 @@
+{
+  "name": "LetzKnct",
+  "description": "Customized calendar scheduling platform with shareable booking links, buffer times, timezone detection, meeting templates, calendar sync, and automated reminders.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

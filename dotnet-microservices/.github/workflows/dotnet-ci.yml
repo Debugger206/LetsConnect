@@ -1,0 +1,36 @@
+name: LetzKnct .NET 8 Microservices CI
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'dotnet-microservices/**'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'dotnet-microservices/**'
+
+jobs:
+  build-and-verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dotnet-microservices
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore LetzKnct.sln
+
+      - name: Build solution
+        run: dotnet build LetzKnct.sln --no-restore --configuration Release
+
+      - name: Validate Docker Compose
+        run: docker compose config -q
